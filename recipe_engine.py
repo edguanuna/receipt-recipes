@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from pantry import EQUIPMENT, PANTRY
 from receipt_reader import GENERATION_MODEL
-from similarity import similarity
+from similarity import features, similarity
 
 HERE = Path(__file__).parent
 RECIPES = json.loads((HERE / "recipes.json").read_text())
@@ -51,6 +51,13 @@ def match(bought: set[str], pantry: Optional[set[str]] = None) -> list[dict]:
 # How to trade quality against difference when choosing recipes after the first.
 # 1.0 = only "uses the most of your groceries"; 0.0 = only "most different from what's shown".
 QUALITY_VS_DIFFERENCE = 0.5
+# Small nudge toward full meals: subtracted from recipes that are only breakfast and/or snack.
+# Big enough to break near-ties, small enough that a clearly better breakfast still wins.
+LIGHT_MEAL_PENALTY = 0.1
+
+
+def is_light_meal(recipe: dict) -> bool:
+    return not ({"lunch", "dinner"} & features(recipe)["meal"])
 
 
 def pick_diverse(candidates: list[dict], shown: list[dict], count: int) -> list[dict]:
@@ -68,7 +75,8 @@ def pick_diverse(candidates: list[dict], shown: list[dict], count: int) -> list[
 
         def value(s):
             quality = s["score"] / top
-            return QUALITY_VS_DIFFERENCE * quality - (1 - QUALITY_VS_DIFFERENCE) * closest(s)
+            penalty = LIGHT_MEAL_PENALTY if is_light_meal(s["recipe"]) else 0.0
+            return QUALITY_VS_DIFFERENCE * quality - (1 - QUALITY_VS_DIFFERENCE) * closest(s) - penalty
 
         best = max(pool, key=value)
         pool.remove(best)
