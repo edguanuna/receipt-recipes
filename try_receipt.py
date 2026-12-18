@@ -66,6 +66,10 @@ def show_recipes(have: set[str], use_soon: set[str], client) -> None:
         print(f"    uses: {', '.join(r['uses'])}")
         if r.get("uses_soon"):
             print(f"    uses up: {', '.join(r['uses_soon'])}")
+    if result.get("rescue"):
+        r = result["rescue"]
+        label = "AI-generated" if r["source"] == "ai" else "from database"
+        print(f"\n  BEFORE IT GOES OFF ({', '.join(r['rescues'])}): {r['name']}  ({label}, {r['minutes']} min)")
     if result["recipes"]:
         # simulate the "give me a different recipe" button
         again = pick_recipes(have, shown=result["recipes"], count=1, use_soon=use_soon, client=client)

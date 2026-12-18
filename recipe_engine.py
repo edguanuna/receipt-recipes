@@ -96,14 +96,17 @@ def pick_diverse(candidates: list[dict], shown: list[dict], count: int) -> list[
 def pick_recipes(bought: set[str], shown: Sequence[dict] = (), count: int = 2,
                  use_soon: set[str] = frozenset(),
                  client: Optional[anthropic.Anthropic] = None) -> dict:
-    """Returns {"recipes": [...], "one_more": [...], "message": str|None}.
+    """Returns {"recipes": [...], "rescue": dict|None, "one_more": [...], "message": str|None}.
 
     bought: the ingredients the user has (a receipt, or their whole saved pantry).
     shown: recipes already shown to the user, database or AI-generated. Powers the
         'new recipe' button: these are never picked again, and new picks are steered away from them.
-    use_soon: ingredients about to go off; recipes that use them rank higher."""
+    use_soon: ingredients about to go off; recipes that use them rank higher.
+    rescue: when something about to go off isn't used by either recipe, one more recipe that
+        uses it ("before it goes off"): from the database if one fits, else written by Claude.
+        Its "rescues" lists the items it saves."""
     if not bought:
-        return {"recipes": [], "one_more": [],
+        return {"recipes": [], "rescue": None, "one_more": [],
                 "message": "We didn't find any cooking ingredients on this receipt (it looks like snacks, "
                            "drinks or household items). Try another receipt, or add items by hand."}
     shown = list(shown)
@@ -128,6 +131,27 @@ def pick_recipes(bought: set[str], shown: Sequence[dict] = (), count: int = 2,
         ai["uses_soon"] = sorted(set(ai["uses"]) & use_soon)
         results.append(ai)
 
+    rescue = None
+    stranded = set(use_soon) - {u for r in results for u in r["uses"]}
+    if stranded and not ai_failed:
+        picked = {r["id"] for r in results}
+        options = [s for s in makeable if s["recipe"]["id"] not in picked and set(s["uses"]) & stranded]
+        if options:
+            best = max(options, key=lambda s: (len(set(s["uses"]) & stranded), s["score"]))
+            rescue = {**best["recipe"], "uses": best["uses"], "uses_soon": best["uses_soon"], "source": "database"}
+        else:
+            earlier = shown + results
+            try:
+                rescue = generate_recipe(bought, [r["name"] for r in earlier], (), client,
+                                         use_soon=stranded, must_use=True)
+                rescue["uses_soon"] = sorted(set(rescue["uses"]) & set(use_soon))
+            except RecipeGenerationError:
+                rescue = None  # the two main recipes still stand
+        if rescue is not None:
+            rescue["rescues"] = sorted(set(rescue["uses"]) & stranded)
+            if not rescue["rescues"]:
+                rescue = None  # it was asked to use them but didn't: don't claim it does
+
     one_more = [
         {"id": s["recipe"]["id"], "name": s["recipe"]["name"], "add": s["missing"][0], "uses": s["uses"]}
         for s in ranked if len(s["missing"]) == 1 and s["recipe"]["id"] not in exclude_ids
@@ -141,7 +165,7 @@ def pick_recipes(bought: set[str], shown: Sequence[dict] = (), count: int = 2,
     elif not picks:
         message = ("Not much on this receipt to cook a full meal with, so these are simple ideas. "
                    "Check the 'one more ingredient' suggestions for a bigger meal.")
-    return {"recipes": results, "one_more": one_more, "message": message}
+    return {"recipes": results, "rescue": rescue, "one_more": one_more, "message": message}
 
 
 # ---------- AI fallback when the database has nothing that fits ----------
@@ -179,12 +203,16 @@ def _slug(name: str) -> str:
 
 
 def generate_recipe(bought: set[str], avoid: list[str], avoid_styles: list[str] = (),
-                    client: Optional[anthropic.Anthropic] = None, use_soon: set[str] = frozenset()) -> dict:
-    """Raises RecipeGenerationError if no recipe could be written."""
+                    client: Optional[anthropic.Anthropic] = None, use_soon: set[str] = frozenset(),
+                    must_use: bool = False) -> dict:
+    """Raises RecipeGenerationError if no recipe could be written.
+    must_use: build the dish around the use_soon items instead of just preferring them."""
     style_rule = (f"\n- Use a different cooking style from: {', '.join(avoid_styles)}. "
                   "Pick a style that genuinely suits these groceries." if avoid_styles else "")
-    soon_rule = (f"\n- These are about to go off, so use one or more of them if they fit the dish: "
-                 f"{', '.join(sorted(use_soon))}." if use_soon else "")
+    soon_items = ", ".join(sorted(use_soon))
+    soon_rule = ("" if not use_soon else
+                 f"\n- Build the dish around these, which are about to go off: {soon_items}." if must_use else
+                 f"\n- These are about to go off, so use one or more of them if they fit the dish: {soon_items}.")
     client = client or anthropic.Anthropic()
     prompt = f"""Write one healthy recipe for a home cook.
 

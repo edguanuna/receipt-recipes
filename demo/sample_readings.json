@@ -1,0 +1,251 @@
+[
+ {
+  "id": "walmart-sep-8",
+  "title": "Walmart, quick shop",
+  "date": "Sep 8, 2021",
+  "total": "$29.02",
+  "image": "samples/Walmart_Food_Receipt_8_Sep_2021.jpeg",
+  "store": "Walmart",
+  "notes": null,
+  "items": [
+   {
+    "raw_text": "HUMMUS W/RO",
+    "product": "hummus with roasted red pepper",
+    "ingredient": "hummus",
+    "cooking": true,
+    "category": "dairy_eggs",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "BANANAS",
+    "product": "bananas",
+    "ingredient": "bananas",
+    "cooking": true,
+    "category": "produce",
+    "quantity": "2.21 lb",
+    "confidence": "high"
+   },
+   {
+    "raw_text": "DEVILED EGG",
+    "product": "ready-made deviled eggs",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "medium"
+   },
+   {
+    "raw_text": "CASHEW R/S",
+    "product": "roasted salted cashews",
+    "ingredient": "nuts",
+    "cooking": true,
+    "category": "pantry_canned",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "GV BANANA CH",
+    "product": "banana chips",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "GRN GOODNESS",
+    "product": "Green Goodness juice smoothie",
+    "ingredient": null,
+    "cooking": false,
+    "category": "beverage",
+    "quantity": null,
+    "confidence": "medium"
+   },
+   {
+    "raw_text": "PRG CHED SC",
+    "product": "cheddar & sour cream potato crisps",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   }
+  ]
+ },
+ {
+  "id": "walmart-sep-11",
+  "title": "Walmart, snack run",
+  "date": "Sep 11, 2021",
+  "total": "$31.53",
+  "image": "samples/Walmart_Food_Receipt_11_Sep_2021.jpeg",
+  "store": "Walmart",
+  "notes": "Two lines are voided (cotton swabs and a 2-pack) and were left out.",
+  "items": [
+   {
+    "raw_text": "SR CRM ONION",
+    "product": "sour cream & onion chips",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "KING SIZE",
+    "product": "king-size candy bar",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "medium"
+   },
+   {
+    "raw_text": "CHOLULA ORI",
+    "product": "Cholula original hot sauce",
+    "ingredient": null,
+    "cooking": true,
+    "category": "pantry_canned",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "SBX PPR GR 7",
+    "product": "Starbucks Pike Place ground coffee",
+    "ingredient": null,
+    "cooking": false,
+    "category": "beverage",
+    "quantity": null,
+    "confidence": "medium"
+   },
+   {
+    "raw_text": "TATE GF CNUT",
+    "product": "Tate's gluten-free coconut cookies",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "NV OH/PB 30C",
+    "product": "Nature Valley granola bars, 30 count",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "QUEST",
+    "product": "Quest protein bar",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "medium"
+   }
+  ]
+ },
+ {
+  "id": "tesco-1994",
+  "title": "Tesco, weekly shop",
+  "date": "Apr 19, 1994",
+  "total": "£6.71",
+  "image": "samples/Tesco_grocery_receipt_Finchley_1994.jpg",
+  "store": "Tesco",
+  "notes": null,
+  "items": [
+   {
+    "raw_text": "6 JAM DOUGHNTS",
+    "product": "jam doughnuts",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": "6",
+    "confidence": "high"
+   },
+   {
+    "raw_text": "6 JAM DOUGHNTS",
+    "product": "jam doughnuts",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": "6",
+    "confidence": "high"
+   },
+   {
+    "raw_text": "MLD WHT CHDR",
+    "product": "mild white cheddar",
+    "ingredient": "cheddar cheese",
+    "cooking": true,
+    "category": "dairy_eggs",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "RICH TEA",
+    "product": "Rich Tea biscuits",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "C/CHP COOKIE",
+    "product": "chocolate chip cookies",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "4 TEACAKES",
+    "product": "teacakes",
+    "ingredient": null,
+    "cooking": false,
+    "category": "snack_prepared",
+    "quantity": "4",
+    "confidence": "high"
+   },
+   {
+    "raw_text": "18 BROWN ROLLS",
+    "product": "brown bread rolls",
+    "ingredient": "bread",
+    "cooking": true,
+    "category": "grains_bread",
+    "quantity": "18",
+    "confidence": "high"
+   },
+   {
+    "raw_text": "TUNA STEAKS",
+    "product": "tuna steaks in a tin",
+    "ingredient": "canned tuna",
+    "cooking": true,
+    "category": "pantry_canned",
+    "quantity": null,
+    "confidence": "medium"
+   },
+   {
+    "raw_text": "L/GRAIN RICE",
+    "product": "long grain rice",
+    "ingredient": "rice",
+    "cooking": true,
+    "category": "grains_bread",
+    "quantity": null,
+    "confidence": "high"
+   },
+   {
+    "raw_text": "ORANGE NET",
+    "product": "net of oranges",
+    "ingredient": "oranges",
+    "cooking": true,
+    "category": "produce",
+    "quantity": null,
+    "confidence": "high"
+   }
+  ]
+ }
+]

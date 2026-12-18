@@ -24,9 +24,11 @@ def fake_ai(monkeypatch):
     """Replace generate_recipe; records what each call was told to avoid."""
     calls = []
 
-    def fake(bought, avoid, avoid_styles=(), client=None, use_soon=frozenset()):
-        calls.append({"avoid": list(avoid), "avoid_styles": list(avoid_styles), "use_soon": set(use_soon)})
-        return ai_recipe(name=f"AI Dish {len(calls)}")
+    def fake(bought, avoid, avoid_styles=(), client=None, use_soon=frozenset(), must_use=False):
+        calls.append({"avoid": list(avoid), "avoid_styles": list(avoid_styles), "use_soon": set(use_soon),
+                      "must_use": must_use})
+        items = sorted(use_soon) if must_use else ("pork chops", "apples")
+        return ai_recipe(name=f"AI Dish {len(calls)}", items=items)
 
     monkeypatch.setattr(recipe_engine, "generate_recipe", fake)
     return calls
@@ -184,3 +186,38 @@ def test_every_recipe_ingredient_is_in_the_vocabulary():
     for r in RECIPE_BY_ID.values():
         for ing in r["ingredients"]:
             assert set(ing["item"].split("|")) <= vocab, r["id"]
+
+
+# ---------- "before it goes off" ----------
+
+KITCHEN = {"rice", "pasta", "oats", "canned tomatoes", "black beans", "peanut butter", "chicken broth", "potatoes",
+           "onion", "bananas", "bread", "greek yogurt", "eggs", "cheddar cheese", "chicken breast", "salmon",
+           "spinach", "broccoli", "lemons"}
+
+
+def test_no_rescue_when_picks_use_everything_going_off(fake_ai):
+    out = pick_recipes(KITCHEN, use_soon={"chicken breast", "bananas"})
+    assert out["rescue"] is None and fake_ai == []
+
+
+def test_rescue_from_database_when_a_recipe_fits(fake_ai):
+    # With green beans in, the air-fryer salmon can be made, so no AI call is needed.
+    out = pick_recipes(KITCHEN | {"green beans"}, use_soon={"chicken breast", "bananas", "salmon"})
+    assert [r["id"] for r in out["recipes"]] == ["baked-chicken-rice-broccoli-cheddar", "greek-yogurt-parfait"]
+    assert out["rescue"]["id"] == "air-fryer-salmon-green-beans"
+    assert out["rescue"]["source"] == "database" and out["rescue"]["rescues"] == ["salmon"]
+    assert fake_ai == []
+
+
+def test_rescue_asks_ai_when_no_recipe_can_use_it(fake_ai):
+    # No recipe in the book can use salmon with this kitchen (each needs one more item).
+    out = pick_recipes(KITCHEN, use_soon={"chicken breast", "bananas", "salmon"})
+    assert [r["source"] for r in out["recipes"]] == ["database", "database"]
+    assert fake_ai == [{"avoid": [r["name"] for r in out["recipes"]], "avoid_styles": [],
+                        "use_soon": {"salmon"}, "must_use": True}]
+    assert out["rescue"]["source"] == "ai" and out["rescue"]["rescues"] == ["salmon"]
+
+
+def test_rescue_failure_keeps_the_main_recipes(failing_ai):
+    out = pick_recipes(KITCHEN, use_soon={"salmon"})
+    assert len(out["recipes"]) == 2 and out["rescue"] is None and out["message"] is None

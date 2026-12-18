@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt Recipes – try the demo</title>
+<meta name="description" content="Scan a grocery receipt, see your pantry and fridge light up, and get recipes for what you have. A free demo with sample receipts.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&family=DM+Mono:wght@400;500&display=swap">
+<style>
+  :root { --ink: #3b2f2a; --muted: #6b5a4f; --paper: #FFFBF3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px 0; background: #d9cbbb; font-family: 'M PLUS Rounded 1c', system-ui, sans-serif; color: var(--ink); }
+  .about { max-width: 390px; font-size: 13px; font-weight: 700; color: #5b4a40; text-align: center; line-height: 1.5; padding: 0 12px; }
+  .about a { color: var(--ink); }
+  .phone { width: 390px; height: 844px; position: relative; overflow: hidden; border-radius: 36px; box-shadow: 0 0 0 10px #2b2320, 0 30px 60px rgba(0,0,0,.35); flex: none; }
+  @media (max-width: 430px) { body { padding: 0; } .about { display: none; } .phone { border-radius: 0; box-shadow: none; width: 100vw; height: 100dvh; } }
+  .screen { position: absolute; inset: 0; }
+  .bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  button { font-family: inherit; color: var(--ink); }
+  .chunky { border: 2.5px solid var(--ink); border-radius: 14px; background: var(--paper); font-weight: 800; cursor: pointer; }
+  h1 { margin: 0; font-size: 28px; font-weight: 800; }
+  .sub { font-size: 13px; font-weight: 700; color: var(--muted); margin-top: 2px; }
+  .header { position: absolute; top: 22px; left: 22px; right: 22px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  :focus-visible { outline: 3px solid #8c7ae6; outline-offset: 2px; }
+  .body { position: absolute; top: 96px; left: 0; right: 0; bottom: 78px; overflow-y: auto; padding: 8px 22px 24px; }
+
+  nav { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; background: var(--paper); border-top: 2.5px solid var(--ink); display: grid; grid-template-columns: repeat(4, 1fr); z-index: 5; }
+  nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 700; color: var(--muted); text-decoration: none; }
+  nav a[aria-current="page"] { color: var(--ink); font-weight: 800; }
+  nav a[aria-current="page"] .fill { fill: #FFE3A3; }
+
+  /* home */
+  .scan-hero { all: unset; box-sizing: border-box; display: block; width: 100%; cursor: pointer; background: #8FCB9B; border: 3px solid var(--ink); border-radius: 26px; box-shadow: 0 6px 0 var(--ink); padding: 18px 18px 16px; position: relative; overflow: hidden; }
+  .scan-hero:hover { background: #9ad4a6; } .scan-hero:active { transform: translateY(3px); box-shadow: 0 3px 0 var(--ink); }
+  .scan-hero:focus-visible { outline: 3px solid #8c7ae6; outline-offset: 3px; }
+  .panel { background: #FFFDF7; border: 2.5px solid var(--ink); border-radius: 20px; padding: 14px; margin-top: 18px; }
+  .tile { all: unset; box-sizing: border-box; flex: 1; cursor: pointer; background: #FFFDF7; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 10px 8px; text-align: center; font-size: 13px; font-weight: 800; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .tile:focus-visible { outline: 3px solid #8c7ae6; outline-offset: 2px; }
+
+  /* scan sheet */
+  .scrim { position: absolute; inset: 0; background: rgba(43,35,32,.45); z-index: 10; display: flex; align-items: flex-end; }
+  .sheet { width: 100%; max-height: 92%; overflow-y: auto; background: #FFF6E6; border-top: 3px solid var(--ink); border-radius: 28px 28px 0 0; padding: 18px 20px 26px; animation: up .35s cubic-bezier(.3,1.2,.5,1); }
+  @keyframes up { from { transform: translateY(100%); } }
+  .pick { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; gap: 12px; align-items: center; background: #FFFDF7; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 0 4px 0 var(--ink); padding: 10px; margin-bottom: 14px; }
+  .pick:hover { background: #fff; } .pick:focus-visible { outline: 3px solid #8c7ae6; outline-offset: 2px; }
+  .pick img { width: 64px; height: 84px; object-fit: cover; object-position: top; border-radius: 8px; border: 2px solid var(--ink); flex: none; }
+
+  /* reading */
+  .reading-img { position: relative; width: 220px; height: 360px; margin: 0 auto; border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 8px 0 var(--ink); }
+  .reading-img img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .beam { position: absolute; left: 0; right: 0; height: 46px; background: linear-gradient(transparent, rgba(143,203,155,.75) 70%, #8FCB9B); border-bottom: 3px solid #2f6b45; animation: beam 1.1s ease-in-out infinite alternate; }
+  @keyframes beam { from { top: -46px; } to { top: 100%; } }
+
+  /* receipt */
+  .receipt-wrap { position: absolute; top: 108px; left: 24px; right: 24px; height: 486px; transform: rotate(-1deg); filter: drop-shadow(0 10px 14px rgba(120,80,40,.18)); }
+  .receipt { height: 100%; background: #FFFDF7; border-radius: 6px 6px 0 0; padding: 16px 16px 24px; display: flex; flex-direction: column;
+    -webkit-mask: conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%; mask: conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/16px 100%; }
+  .mono { font-family: 'DM Mono', monospace; }
+  .rows { flex: 1; overflow-y: auto; margin: 0 -4px; }
+  .row { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 1.5px dashed #eadfcf; cursor: pointer; }
+  .row[disabled] { cursor: default; opacity: .6; }
+  .row.out { opacity: .55; }
+  .check { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid var(--ink); display: grid; place-items: center; }
+  .row.kept .check { background: #8FCB9B; }
+  .row[disabled] .check { border-color: #b9aa9c; }
+  .tag { flex: none; max-width: 118px; font-size: 11px; font-weight: 700; line-height: 1.25; text-align: center; padding: 4px 8px; border-radius: 10px; }
+  .bob { animation: bob 4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-4px); } }
+
+  /* pantry + fridge */
+  .unit { position: absolute; perspective: 1100px; }
+  .interior { position: absolute; border: 2.5px solid var(--ink); overflow: hidden; }
+  .scroll { position: absolute; inset: 0; overflow-y: auto; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; min-height: 82px; align-items: end; }
+  .spot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .spot span.name { font-size: 11px; font-weight: 700; line-height: 1.15; text-align: center; }
+  .soon { font-size: 10px; font-weight: 800; background: #FF8F6B; color: #2a1712; padding: 1px 6px; border-radius: 8px; border: 2px solid var(--ink); white-space: nowrap; }
+  .old { background: #d6cfc8; }
+  .shape { border: 2.5px solid var(--ink); transition: filter .4s, opacity .4s; }
+  .spot.have .shape { box-shadow: 0 0 0 3px #FFF4D6, 0 0 18px 6px rgba(255,214,120,.8); }
+  .spot.nope .shape { filter: grayscale(1); opacity: .35; border-style: dashed; }
+  .spot.new .shape { animation: pop .7s cubic-bezier(.3,1.6,.5,1) both; }
+  @keyframes pop { from { transform: scale(.2); } }
+  .k-bag{width:30px;height:38px;border-radius:7px 7px 13px 13px}.k-box{width:28px;height:40px;border-radius:4px}
+  .k-can{width:30px;height:32px;border-radius:7px;box-shadow:inset 0 5px 0 rgba(255,255,255,.55),inset 0 -5px 0 rgba(0,0,0,.12)}
+  .k-jar{width:30px;height:36px;border-radius:9px;box-shadow:inset 0 8px 0 #8C5A3C}.k-carton{width:26px;height:42px;border-radius:9px 9px 4px 4px}
+  .k-round{width:30px;height:28px;border-radius:50%}.k-long{width:42px;height:19px;border-radius:20px}
+  .k-loaf{width:42px;height:28px;border-radius:18px 18px 6px 6px}.k-flat{width:40px;height:14px;border-radius:50%}
+  .k-tub{width:32px;height:28px;border-radius:5px 5px 11px 11px;box-shadow:inset 0 6px 0 rgba(255,255,255,.7)}
+  .k-egg{width:22px;height:28px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%}.k-block{width:36px;height:24px;border-radius:5px}
+  .k-pack{width:42px;height:24px;border-radius:7px;box-shadow:inset 0 0 0 4px rgba(255,255,255,.55)}
+  .door { position: absolute; border: 2.5px solid var(--ink); cursor: pointer; transition: transform .75s cubic-bezier(.3,1.3,.5,1); padding: 0; }
+  .open .door { pointer-events: none; }
+  .door.l { transform-origin: left center; } .door.r { transform-origin: right center; } .door.f { transform-origin: left center; }
+  .open .door.l { transform: rotateY(-104deg); } .open .door.r { transform: rotateY(104deg); } .open .door.f { transform: rotateY(-106deg); }
+  .bubble { position: absolute; left: 50%; transform: translateX(-50%); background: var(--paper); border: 2.5px solid var(--ink); border-radius: 16px; padding: 8px 16px; font-size: 15px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+  .open .bubble { display: none; }
+  .close-btn { position: absolute; top: -10px; right: -10px; height: 44px; padding: 0 14px; font-size: 13px; display: none; z-index: 3; }
+  .open .close-btn { display: block; }
+
+  /* recipes */
+  .card { background: #FFFDF7; border: 2.5px solid var(--ink); border-radius: 20px; box-shadow: 0 5px 0 var(--ink); padding: 14px; margin-bottom: 18px; }
+  .card.rescue { background: #FFF1E8; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 10px; border: 2px solid var(--ink); }
+  .chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 9px; background: #F1E9DF; color: #5b4a40; margin: 0 4px 4px 0; }
+  .small-btn { height: 40px; padding: 0 12px; font-size: 13px; }
+  .back-btn { height: 32px; padding: 0 10px; font-size: 12px; border-width: 2px; border-radius: 11px; box-shadow: 0 2px 0 var(--ink); }
+  .list { margin: 4px 0 0; padding-left: 20px; font-size: 13px; line-height: 1.45; }
+  .list li { margin-bottom: 3px; }
+  .note { font-size: 13px; font-weight: 700; color: #5b4a40; background: #FFF6E6; border: 2px dashed #c9b29a; border-radius: 14px; padding: 10px 12px; margin: 0 0 16px; line-height: 1.45; }
+  .toast { position: absolute; left: 22px; right: 22px; bottom: 92px; z-index: 8; background: var(--ink); color: #FFF6E6; border-radius: 16px; padding: 12px 14px; font-size: 13px; font-weight: 700; animation: toast 3.2s both; pointer-events: none; }
+  @keyframes toast { 0% { opacity: 0; transform: translateY(10px); } 8%, 85% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (prefers-reduced-motion: reduce) { .door, .shape { transition: none; } .bob, .beam, .spot.new .shape, .sheet { animation: none; } }
+</style>
+</head>
+<body>
+<div class="phone" id="app" aria-live="polite"></div>
+<p class="about">A free demo of <a href="https://github.com/edguanuna/receipt-recipes">Receipt Recipes</a>. It uses three sample receipts and the app's real recipe matching, all in your browser. Nothing is sent anywhere and no AI is called.</p>
+
+<script src="demo-data.js"></script>
+<script src="engine.js"></script>
+<script>
+const D = window.DEMO;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const BUN = (w = 56) => `<svg class="bob" role="img" aria-label="Manju, the little bun helper" width="${w}" height="${w * 52 / 56}" viewBox="0 0 56 52">
+  <ellipse cx="28" cy="30" rx="25" ry="20" fill="#FFFBF3" stroke="#3b2f2a" stroke-width="2.5"/>
+  <path d="M20 12 Q28 4 36 12" fill="none" stroke="#3b2f2a" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="20" cy="30" r="2.6" fill="#3b2f2a"/><circle cx="36" cy="30" r="2.6" fill="#3b2f2a"/>
+  <path d="M25 35 Q28 38 31 35" fill="none" stroke="#3b2f2a" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="14" cy="36" rx="4" ry="2.4" fill="#F6A9A0"/><ellipse cx="42" cy="36" rx="4" ry="2.4" fill="#F6A9A0"/></svg>`;
+const ARROW = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path d="M3 9h11M10 4.5 14.5 9 10 13.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const STYLE_COLOR = { mediterranean: '#8FCB9B', asian: '#E4572E', latin: '#F4B942', italian: '#E05A47', american: '#F2A541', indian: '#F28F3B', sweet: '#DDEBF7' };
+const ZONE = {}; for (const [zone, items] of Object.entries(D.spots)) for (const it of items) ZONE[it.name] = zone;
+
+// ---------- state (kept in this browser only) ----------
+const KEY = 'receipt-recipes-demo-v1';
+const fresh = () => ({ kitchen: { ...D.startingKitchen }, justAdded: [], sentToTeam: [], scanned: [] });
+let store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { return fresh(); } })();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
+const ui = { sheet: false, receiptId: null, dropped: {}, typed: [], typedUnknown: [], pantryOpen: false, fridgeOpen: false,
+             pantryOnly: false, fridgeOnly: false, slots: null, seen: [], rescue: null, info: null, expanded: {}, toast: null };
+
+function kitchenStatus() {
+  const out = {};
+  for (const [name, daysAgo] of Object.entries(store.kitchen)) out[name] = { daysAgo, ...Engine.status(name, daysAgo) };
+  return out;
+}
+const available = st => new Set(Object.keys(st).filter(n => st[n].status !== 'check'));
+const useSoon = st => new Set(Object.keys(st).filter(n => st[n].status === 'use_soon'));
+
+// ---------- typed extras: same rules as pantry_store.normalize_ingredient / parse_ingredient_words ----------
+function normalize(t) {
+  t = t.trim().toLowerCase().replace(/\s+/g, ' ');
+  const vocab = new Set(D.vocabulary);
+  for (const c of [t, t + 's', t + 'es', t.endsWith('y') ? t.slice(0, -1) + 'ies' : null, t.endsWith('s') ? t.slice(0, -1) : null])
+    if (c && vocab.has(c)) return c;
+  return null;
+}
+function parseWords(text) {
+  const found = [], unknown = [];
+  for (const part of text.split(',')) {
+    const words = part.trim().split(/\s+/).filter(Boolean);
+    let i = 0, pending = [];
+    while (i < words.length) {
+      let hit = null, len = 0;
+      for (let n = Math.min(3, words.length - i); n >= 1 && !hit; n--) { hit = normalize(words.slice(i, i + n).join(' ')); len = n; }
+      if (hit) { if (pending.length) { unknown.push(pending.join(' ')); pending = []; } found.push(hit); i += len; }
+      else { pending.push(words[i]); i++; }
+    }
+    if (pending.length) unknown.push(pending.join(' '));
+  }
+  return { found, unknown };
+}
+
+// ---------- recipes ----------
+function demoNoAI() { return null; }  // the real app asks Claude here; the demo never calls an API
+function cookRecipes() {
+  const st = kitchenStatus(), have = available(st), soon = useSoon(st);
+  const r = Engine.pickRecipes(have, { useSoon: soon, writeRecipe: demoNoAI });
+  ui.slots = r.recipes.map(x => ({ stack: [x], out: false }));
+  ui.seen = r.recipes.slice();
+  ui.rescue = r.rescue; if (r.rescue) ui.seen.push(r.rescue);
+  const used = new Set(r.recipes.flatMap(x => x.uses).concat(r.rescue ? r.rescue.uses : []));
+  ui.info = { oneMore: r.one_more, stranded: [...soon].filter(n => !used.has(n)), short: have.size && r.recipes.length < 2,
+              message: have.size ? null : r.message };
+  ui.expanded = {};
+}
+function swap(slot) {  // the 'new recipe' button: next best idea not shown yet, steered away from what's on screen
+  const st = kitchenStatus();
+  const r = Engine.pickRecipes(available(st), { useSoon: useSoon(st), shown: ui.seen, count: 1, writeRecipe: demoNoAI });
+  const s = ui.slots[slot];
+  if (r.recipes.length) { s.stack.push(r.recipes[0]); ui.seen.push(r.recipes[0]); s.out = false; }
+  else s.out = true;
+}
+function back(slot) {
+  const s = ui.slots[slot];
+  if (s.out) s.out = false; else if (s.stack.length > 1) s.stack.pop();
+}
+
+// ---------- screens ----------
+const screen = () => location.hash.slice(1) || 'home';
+
+function nav(current) {
+  const tab = (id, label, icon) => `<a href="#${id}" ${current === id ? 'aria-current="page"' : ''}>${icon}${label}</a>`;
+  return `<nav aria-label="Main">
+    ${tab('home', 'Home', `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path class="fill" d="M6 3h14v20l-2.3-1.6L15.3 23 13 21.4 10.7 23 8.3 21.4 6 23Z"/><path d="M9.5 9h7M9.5 13h7" stroke-linecap="round"/></svg>`)}
+    ${tab('pantry', 'Pantry', `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2"><rect class="fill" x="4" y="3" width="18" height="20" rx="3"/><path d="M13 3v20M10.5 12v2M15.5 12v2" stroke-linecap="round"/></svg>`)}
+    ${tab('fridge', 'Fridge', `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2"><rect class="fill" x="6" y="2" width="14" height="22" rx="3"/><path d="M6 9h14M9.5 5v2M9.5 12v4" stroke-linecap="round"/></svg>`)}
+    ${tab('recipes', 'Recipes', `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path class="fill" d="M3 13h20a10 9 0 0 1-20 0Z"/><path d="M9 8c0-2 2-2 2-4M14 8c0-2 2-2 2-4"/></svg>`)}
+  </nav>`;
+}
+
+function homeScreen() {
+  const st = kitchenStatus(), names = Object.keys(st);
+  const soon = names.filter(n => st[n].status === 'use_soon'), old = names.filter(n => st[n].status === 'check');
+  const inPantry = names.filter(n => ZONE[n] === 'pantry' && st[n].status !== 'check').length;
+  const inFridge = names.length - inPantry - old.length;
+  const sheet = ui.sheet ? `<div class="scrim" data-close-sheet="1"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <h2 id="pickTitle" style="margin:0;font-size:20px;font-weight:800">Pick a receipt</h2>
+        <button class="chunky" data-close-sheet="1" style="height:40px;padding:0 14px;font-size:13px">Close</button></div>
+      <p class="sub" style="margin:0 0 14px">This demo uses sample receipts. In the app you'd take a photo.</p>
+      ${D.receipts.map(r => {
+        const n = r.items.filter(i => i.ingredient).length;
+        return `<button class="pick" data-pick="${r.id}"><img src="receipts/${r.id}.jpg" alt="">
+          <span style="flex:1;min-width:0"><span style="display:block;font-size:16px;font-weight:800">${esc(r.title)}</span>
+            <span class="sub" style="display:block">${esc(r.date)} · ${esc(r.total)} · ${r.items.length} lines</span>
+            <span style="display:inline-block;margin-top:6px;font-size:11px;font-weight:800;padding:2px 8px;border-radius:9px;background:${n ? '#E3F3E6' : '#F1E9DF'};color:${n ? '#24573a' : '#6b5a4f'}">${n ? `${n} cooking ingredient${n > 1 ? 's' : ''}` : 'mostly snacks'}</span>
+            ${store.scanned.includes(r.id) ? '<span class="sub" style="display:block;font-size:11px">Scanned before</span>' : ''}</span>${ARROW}</button>`;
+      }).join('')}
+      <div style="display:flex;gap:12px;align-items:center;border:2.5px dashed #c9b29a;border-radius:18px;padding:12px;opacity:.85">
+        <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="#6b5a4f" stroke-width="2.4" stroke-linejoin="round"><rect x="4" y="11" width="32" height="23" rx="5"/><path d="M14 11l3-5h6l3 5"/><circle cx="20" cy="22" r="6"/></svg>
+        <span style="font-size:13px;font-weight:700;color:#5b4a40;line-height:1.4">Your own receipt needs the full app, which reads photos with Claude. <a href="https://github.com/edguanuna/receipt-recipes#setup" style="color:#3b2f2a">Set it up</a></span></div>
+    </div></div>` : '';
+  return `<div class="screen" style="background:#F8E6CF">
+    <svg class="bg" aria-hidden="true" viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice"><circle cx="330" cy="70" r="56" fill="#FFD9A8"/><path d="M-10 150 Q60 120 120 140 T260 132 T400 146 V0 H-10Z" fill="#F3D9BC"/>
+      <g fill="#FFF4E6"><ellipse cx="70" cy="60" rx="34" ry="12"/><ellipse cx="95" cy="52" rx="22" ry="12"/><ellipse cx="250" cy="34" rx="26" ry="9"/></g></svg>
+    <div class="header" style="justify-content:flex-start;align-items:center">${BUN()}<div>
+      <div class="sub" style="color:#7a5c4a">Hi! Back from the store?</div><h1 style="font-size:26px">Receipt Recipes</h1></div></div>
+    <div class="body">
+      <button class="scan-hero" data-open-sheet="1">
+        <svg aria-hidden="true" width="120" height="120" viewBox="0 0 120 120" style="position:absolute;right:-6px;top:-4px;transform:rotate(8deg)">
+          <path d="M28 10h64v96l-8-5-8 5-8-5-8 5-8-5-8 5-8-5-8 5Z" fill="#FFFDF7" stroke="#3b2f2a" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M40 30h40M40 44h28M40 58h36M40 72h22" stroke="#c9b29a" stroke-width="4" stroke-linecap="round"/></svg>
+        <span style="display:block;font-size:13px;font-weight:800;color:#24573a">New groceries?</span>
+        <span style="display:block;font-size:26px;font-weight:800;line-height:1.15;margin:4px 0 10px;max-width:210px">Scan a new receipt</span>
+        <span style="display:block;font-size:13px;font-weight:700;color:#24452f;max-width:220px;line-height:1.4">We'll put everything away and find you recipes.</span>
+        <span style="display:inline-flex;align-items:center;gap:8px;margin-top:14px;background:#FFFDF7;border:2.5px solid #3b2f2a;border-radius:14px;padding:9px 14px;font-size:15px;font-weight:800">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linejoin="round"><rect x="4" y="11" width="32" height="23" rx="5"/><path d="M14 11l3-5h6l3 5"/><circle cx="20" cy="22" r="6"/></svg>Scan receipt</span>
+      </button>
+      <section class="panel" aria-labelledby="kTitle">
+        <h2 id="kTitle" style="margin:0 0 2px;font-size:16px;font-weight:800">In your kitchen</h2>
+        <div class="sub">${names.length - old.length} ingredients${soon.length ? ` · ${soon.length} to use soon` : ''}</div>
+        ${soon.length ? `<div style="margin-top:10px;font-size:12px;font-weight:800">Use soon: ${soon.map(n => `<span class="soon" style="margin-left:4px;display:inline-block;margin-bottom:4px">${esc(n)}</span>`).join('')}</div>` : ''}
+        ${old.length ? `<div class="sub" style="margin-top:6px">Might be past its best: ${old.map(esc).join(', ')}</div>` : ''}
+        <div style="display:flex;gap:10px;margin-top:14px">
+          <a class="tile" href="#pantry" style="text-decoration:none;color:inherit"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 26 26" fill="#E2A978" stroke="#3b2f2a" stroke-width="2"><rect x="4" y="3" width="18" height="20" rx="3"/><path d="M13 3v20" /></svg>Pantry<span class="sub" style="margin:0;font-size:11px">${inPantry} items</span></a>
+          <a class="tile" href="#fridge" style="text-decoration:none;color:inherit"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 26 26" fill="#A8D8D0" stroke="#3b2f2a" stroke-width="2"><rect x="6" y="2" width="14" height="22" rx="3"/><path d="M6 9h14"/></svg>Fridge<span class="sub" style="margin:0;font-size:11px">${inFridge} items</span></a>
+          <a class="tile" href="#recipes" style="text-decoration:none;color:inherit;background:#FFE3A3"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 26 26" fill="#FFFBF3" stroke="#3b2f2a" stroke-width="2"><path d="M3 13h20a10 9 0 0 1-20 0Z"/></svg>Cook<span class="sub" style="margin:0;font-size:11px">ideas</span></a>
+        </div>
+      </section>
+      ${store.sentToTeam.length ? `<p class="sub" style="margin:16px 4px 0;font-size:12px">New foods the app would send to our cooks: ${store.sentToTeam.map(esc).join(', ')}</p>` : ''}
+      <p style="text-align:center;margin:18px 0 0"><button class="chunky" data-reset="1" style="height:36px;padding:0 12px;font-size:12px;border-width:2px">Reset demo kitchen</button></p>
+    </div>
+    ${nav('home')}${sheet}</div>`;
+}
+
+function readingScreen() {
+  const r = D.receipts.find(x => x.id === ui.receiptId);
+  return `<div class="screen" style="background:#F8E6CF">
+    <div class="header" style="justify-content:flex-start;align-items:center">${BUN()}<div>
+      <div class="sub" style="color:#7a5c4a">${esc(r.title)}</div><h1 style="font-size:26px">Reading your receipt…</h1></div></div>
+    <div style="position:absolute;top:130px;left:0;right:0"><div class="reading-img"><img src="receipts/${r.id}.jpg" alt="Photo of the ${esc(r.title)} receipt"><div class="beam"></div></div>
+      <p class="sub" style="text-align:center;margin-top:26px">Matching each line to an ingredient…</p></div></div>`;
+}
+
+function checkScreen() {
+  const r = D.receipts.find(x => x.id === ui.receiptId);
+  if (!r) { location.hash = 'home'; return ''; }
+  const rows = r.items.map((it, i) => {
+    const ok = !!it.ingredient, kept = ok && !ui.dropped[i], isNew = !ok && it.cooking;
+    const [tag, bg, fg] = ok ? (kept ? ['in stock', '#E3F3E6', '#24573a'] : ['left out', '#F1E9DF', '#6b5a4f'])
+      : isNew ? ['New food! Sent to our cooks', '#E7E1FA', '#4b3a8c'] : ['not for cooking', '#F1E9DF', '#6b5a4f'];
+    return `<button class="row ${kept ? 'kept' : ok ? 'out' : ''}" data-row="${i}" ${ok ? `aria-pressed="${kept}"` : 'disabled'}>
+      <span class="check" aria-hidden="true">${kept ? '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</span>
+      <span style="flex:1;min-width:0">
+        <span class="mono" style="display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(it.raw_text)}${it.quantity ? ` <span style="color:#9a8a7c">${esc(it.quantity)}</span>` : ''}</span>
+        <span style="display:block;font-size:13px;font-weight:700;color:${ok ? '#2f6b45' : '#6b5a4f'}">${ok ? '→ ' + esc(it.ingredient) : esc(it.product)}</span>
+      </span>
+      <span class="tag" style="background:${bg};color:${fg}">${tag}</span></button>`;
+  }).join('');
+  const typedRows = ui.typed.map((n, i) => `<div class="row kept" style="cursor:default"><span class="check" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 3" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span style="flex:1;font-size:13px;font-weight:700;color:#2f6b45">+ ${esc(n)} <span class="sub" style="display:inline">(you added)</span></span>
+      <button class="chunky back-btn" data-untype="${i}" aria-label="Remove ${esc(n)}">Remove</button></div>`).join('');
+  const kept = keptItems().length;
+  return `<div class="screen" style="background:#F8E6CF">
+    <svg class="bg" aria-hidden="true" viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice"><circle cx="330" cy="70" r="56" fill="#FFD9A8"/><path d="M-10 150 Q60 120 120 140 T260 132 T400 146 V0 H-10Z" fill="#F3D9BC"/>
+      <path d="M0 700 Q100 680 200 700 T390 690 V844 H0Z" fill="#EFD3B2"/></svg>
+    <div class="header" style="justify-content:flex-start;align-items:center">${BUN()}<div>
+      <div class="sub" style="color:#7a5c4a">${kept ? "Nice haul! Let's check it together." : 'Mostly snacks this time!'}</div><h1 style="font-size:26px">Check your receipt</h1></div></div>
+    <div class="receipt-wrap"><div class="receipt">
+      <div class="mono" style="font-size:12px;text-align:center;color:#5b4a40;letter-spacing:1px">${esc(r.store.toUpperCase())}<br>${esc(r.date)} · ${esc(r.total)}</div>
+      <div style="font-size:12px;font-weight:700;color:#6b5a4f;margin:10px 0 2px">${kept ? 'Tap a line to leave it out' : "No cooking ingredients here. We'll cook from what's at home."}</div>
+      ${r.notes ? `<div style="font-size:11px;font-weight:700;color:#8a6d3b;margin-bottom:2px">${esc(r.notes)}</div>` : ''}
+      <div class="rows">${rows}${typedRows}</div></div></div>
+    <form id="missed" style="position:absolute;top:612px;left:22px;right:22px;display:flex;gap:8px">
+      <label for="missedInput" class="sr">Anything it missed?</label>
+      <input id="missedInput" autocomplete="off" placeholder="Anything it missed? e.g. eggs, spinach" style="flex:1;min-width:0;height:46px;border:2.5px solid #3b2f2a;border-radius:16px;padding:0 14px;font:500 14px 'M PLUS Rounded 1c',sans-serif;background:#FFFDF7;color:#3b2f2a">
+      <button class="chunky" type="submit" style="height:46px;padding:0 16px;background:#FFE3A3;font-size:14px">Add</button></form>
+    ${ui.typedUnknown.length ? `<div class="sub" style="position:absolute;top:662px;left:26px;right:22px;font-size:11px">Not in our recipes yet, so we'd send it to our cooks: ${ui.typedUnknown.map(esc).join(', ')}</div>` : ''}
+    <button data-putaway="1" style="all:unset;box-sizing:border-box;cursor:pointer;position:absolute;top:684px;left:22px;right:22px;height:54px;display:flex;align-items:center;justify-content:center;gap:8px;border:2.5px solid #3b2f2a;border-radius:20px;background:#8FCB9B;box-shadow:0 5px 0 #3b2f2a;font-size:17px;font-weight:800;color:#1f2a22">
+      ${kept ? `Put ${kept} item${kept > 1 ? 's' : ''} away` : 'See what I can cook'} ${ARROW}</button>
+    ${nav('')}</div>`;
+}
+function keptItems() {
+  const r = D.receipts.find(x => x.id === ui.receiptId);
+  return [...new Set(r.items.filter((it, i) => it.ingredient && !ui.dropped[i]).map(it => it.ingredient).concat(ui.typed))];
+}
+
+function spots(list, st, onlyHave, labelHave, labelNope) {
+  return list.filter(i => !onlyHave || (st[i.name] && st[i.name].status !== 'check')).map(({ name, shape, color }) => {
+    const s = st[name], have = s && s.status !== 'check', isNew = store.justAdded.includes(name);
+    const badge = !s ? '' : s.status === 'use_soon' ? '<span class="soon">use soon</span>' : s.status === 'check' ? '<span class="soon old">check it</span>' : '';
+    return `<div class="spot ${have ? 'have' : 'nope'} ${isNew ? 'new' : ''}">${badge}
+      <div class="shape k-${shape}" style="background:${color}"></div>
+      <span class="name" style="color:${have ? labelHave : labelNope}">${esc(name)}${have ? '' : '<span class="sr"> (none)</span>'}</span></div>`;
+  });
+}
+const chunk = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const header = (title, list, st, only, key, color) => `<div class="header"><div><h1>${title}</h1>
+  <div class="sub" style="color:${color}">${list.filter(i => st[i.name] && st[i.name].status !== 'check').length} of ${list.length} in stock · lit up = you have it</div></div>
+  <button class="chunky" data-only="${key}" aria-pressed="${only}" style="flex:none;height:44px;padding:0 12px;font-size:12px;background:${only ? '#FFE3A3' : '#FFFBF3'}">Only what I have</button></div>`;
+
+function pantryScreen() {
+  const st = kitchenStatus(), list = D.spots.pantry, open = ui.pantryOpen;
+  const shelves = chunk(spots(list, st, ui.pantryOnly, '#FFF4E6', '#D9C6B6'), 4).map(row =>
+    `<div style="margin-bottom:14px"><div class="grid">${row.join('')}</div>
+     <div aria-hidden="true" style="height:12px;margin:4px -10px 0;background:#D9A374;border-top:2.5px solid #3b2f2a;border-bottom:2.5px solid #3b2f2a"></div></div>`).join('')
+     || '<p style="color:#FFF4E6;font-weight:700;text-align:center;margin-top:40px">Nothing in here yet. Scan a receipt!</p>';
+  const door = (side) => `<button class="door ${side[0]}" data-open="pantry" ${open ? 'tabindex="-1"' : ''} aria-label="Open the pantry"
+     style="top:14px;bottom:14px;${side}:14px;width:calc(50% - 15px);background:#E2A978;border-radius:${side === 'left' ? '12px 4px 4px 12px' : '4px 12px 12px 4px'}">
+     <span aria-hidden="true" style="position:absolute;inset:18px 14px;border:2.5px solid #B9784C;border-radius:8px"></span>
+     <span aria-hidden="true" style="position:absolute;${side === 'left' ? 'right' : 'left'}:12px;top:50%;width:12px;height:12px;border-radius:50%;background:#FFE3A3;border:2.5px solid #3b2f2a"></span></button>`;
+  return `<div class="screen" style="background:#F6E3C6">
+    <svg class="bg" aria-hidden="true" viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice"><rect y="600" width="390" height="244" fill="#E9CDA8"/><path d="M0 640H390M0 690H390M0 740H390" stroke="#DDBE96" stroke-width="2"/><circle cx="352" cy="40" r="60" fill="#FCEBD3"/></svg>
+    ${header('Pantry', list, st, ui.pantryOnly, 'pantry', '#6b5a4f')}
+    <div class="unit ${open ? 'open' : ''}" style="top:112px;left:22px;right:22px;bottom:92px">
+      <div style="position:absolute;inset:0;background:#C98B5E;border:3px solid #3b2f2a;border-radius:20px;box-shadow:0 8px 0 #3b2f2a"></div>
+      <div class="interior" style="inset:14px;background:#5C3D2E;border-radius:12px">
+        <div aria-hidden="true" style="position:absolute;top:0;left:50%;width:120px;margin-left:-60px;height:8px;background:#FFE7A8;border-radius:0 0 8px 8px;box-shadow:0 0 40px 18px rgba(255,214,140,.35)"></div>
+        <div class="scroll" style="padding:18px 10px 10px">${shelves}</div></div>
+      ${door('left')}${door('right')}
+      <div class="bubble" style="top:40%">Tap to open</div>
+      <button class="chunky close-btn" data-close="pantry">Close</button></div>
+    ${nav('pantry')}</div>`;
+}
+
+function fridgeScreen() {
+  const st = kitchenStatus(), open = ui.fridgeOpen;
+  const all = D.spots.fridge.concat(D.spots.crisper, D.spots.freezer);
+  const shelves = chunk(spots(D.spots.fridge, st, ui.fridgeOnly, '#22353a', '#56676c'), 4).map(row =>
+    `<div style="margin-bottom:12px"><div class="grid">${row.join('')}</div>
+     <div aria-hidden="true" style="height:6px;margin:4px -8px 0;background:#CFEFF6;border-top:2px solid #7FB8C4;border-bottom:2px solid #7FB8C4"></div></div>`).join('');
+  const crisperRows = chunk(spots(D.spots.crisper, st, ui.fridgeOnly, '#22353a', '#56676c'), 4).map(row => `<div class="grid" style="margin-bottom:6px">${row.join('')}</div>`).join('');
+  const freezer = spots(D.spots.freezer, st, false, '#22353a', '#56676c').join('');
+  const soon = all.filter(i => st[i.name] && st[i.name].status === 'use_soon').map(i => esc(i.name)).join(', ');
+  return `<div class="screen" style="background:#E3EEE9">
+    <svg class="bg" aria-hidden="true" viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice"><rect y="640" width="390" height="204" fill="#CFE0D8"/><circle cx="40" cy="80" r="46" fill="#D7E7E0"/></svg>
+    ${header('Fridge', all, st, ui.fridgeOnly, 'fridge', '#4f5f59')}
+    <div class="unit ${open ? 'open' : ''}" style="top:108px;left:34px;right:34px;bottom:98px;perspective:1200px">
+      <div style="position:absolute;inset:0;background:#A8D8D0;border:3px solid #3b2f2a;border-radius:26px;box-shadow:0 8px 0 #3b2f2a"></div>
+      <div style="position:absolute;top:12px;left:12px;right:12px;height:118px;background:#C2E6E0;border:2.5px solid #3b2f2a;border-radius:18px 18px 8px 8px">
+        <div style="position:absolute;left:12px;bottom:8px;width:76px"><div style="font-size:10px;font-weight:800;color:#3f5a57;text-align:center">Freezer</div>${freezer}</div>
+        <div style="position:absolute;right:14px;top:14px;width:150px;max-height:92px;overflow:hidden;transform:rotate(3deg);background:#FFF6B8;border:2.5px solid #3b2f2a;border-radius:4px;padding:8px 10px;font-size:12px;font-weight:700;line-height:1.35"><div style="font-weight:800">Use soon!</div>${soon || 'All fresh ✿'}</div></div>
+      <div class="interior" style="top:140px;left:12px;right:12px;bottom:12px;background:#F4FBFF;border-radius:8px 8px 18px 18px">
+        <div aria-hidden="true" style="position:absolute;top:0;left:50%;width:90px;margin-left:-45px;height:7px;background:#fff;border-radius:0 0 8px 8px;box-shadow:0 0 46px 22px rgba(255,244,200,.9)"></div>
+        <div class="scroll" style="padding:18px 8px 8px">${shelves}
+          ${crisperRows ? `<div style="background:#E1F3EC;border:2px solid #7FB8C4;border-radius:14px;padding:8px 6px"><div style="font-size:11px;font-weight:800;color:#3f5a57;margin:0 0 4px 4px">Crisper drawer</div>${crisperRows}</div>` : ''}</div></div>
+      <button class="door f" data-open="fridge" ${open ? 'tabindex="-1"' : ''} aria-label="Open the fridge"
+        style="top:140px;left:12px;right:12px;bottom:12px;background:#C2E6E0;border-radius:8px 8px 18px 18px">
+        <span aria-hidden="true" style="position:absolute;right:18px;top:40px;width:10px;height:80px;background:#FFFBF3;border:2.5px solid #3b2f2a;border-radius:6px"></span>
+        <span style="position:absolute;left:34px;top:46px;transform:rotate(-8deg)">${BUN(64)}</span></button>
+      <div class="bubble" style="top:52%">Tap to open</div>
+      <button class="chunky close-btn" data-close="fridge">Close</button></div>
+    ${nav('fridge')}</div>`;
+}
+
+function bowl(color) {
+  return `<svg aria-hidden="true" width="58" height="48" viewBox="0 0 58 48" style="flex:none"><path d="M8 14c3-5 0-8 3-12M22 12c3-5 0-7 3-11M36 14c3-5 0-8 3-12" fill="none" stroke="#b9aa9c" stroke-width="2.2" stroke-linecap="round"/>
+    <ellipse cx="29" cy="24" rx="25" ry="6" fill="${color}" stroke="#3b2f2a" stroke-width="2.5"/><path d="M4 24h50a25 20 0 0 1-50 0Z" fill="#FFFBF3" stroke="#3b2f2a" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+}
+function recipeCard(r, key, slot, opts = {}) {
+  const open = ui.expanded[key + r.id], p = r.approx_per_serving;
+  const amounts = r.ingredients.map(i => `${esc(i.amount)} ${esc(i.item.replace(/\|/g, ' or '))}${i.optional ? ' <span class="sub" style="display:inline">(optional)</span>' : ''}`);
+  return `<article class="card ${opts.rescue ? 'rescue' : ''}">
+    ${opts.rescue ? `<div style="font-size:12px;font-weight:800;color:#a0442a;margin-bottom:8px">Before it goes off: ${r.rescues.map(x => `<span class="soon" style="margin-left:2px">${esc(x)}</span>`).join(' ')}</div>` : ''}
+    <div style="display:flex;gap:12px;align-items:flex-start">${bowl(STYLE_COLOR[r.style] || '#F2C14E')}
+      <div style="flex:1;min-width:0">
+        <span class="pill" style="background:#E3F3E6;color:#24573a">From our cookbook</span>
+        <h2 style="margin:6px 0 2px;font-size:17px;font-weight:800;line-height:1.25">${esc(r.name)}</h2>
+        <div style="font-size:12px;font-weight:700;color:#6b5a4f">${r.minutes} min · ${p.calories} cal · ${p.protein_g}g protein · serves ${r.servings}</div>
+      </div></div>
+    ${r.uses_soon.length && !opts.rescue ? `<div style="margin-top:10px;font-size:12px;font-weight:800">Uses up: ${r.uses_soon.map(x => `<span class="soon" style="margin-left:4px">${esc(x)}</span>`).join('')}</div>` : ''}
+    <div style="margin-top:8px">${r.uses.map(u => `<span class="chip">${esc(u)}</span>`).join('')}</div>
+    ${open ? `<div style="margin-top:6px;font-size:13px;font-weight:800">You'll need</div>
+      <ul class="list">${amounts.map(i => `<li>${i}</li>`).join('')}<li class="sub" style="display:list-item">from the cupboard: ${r.pantry.map(esc).join(', ')}</li></ul>
+      <div style="margin-top:8px;font-size:13px;font-weight:800">Steps</div><ol class="list">${r.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button class="chunky small-btn" data-expand="${key + r.id}" aria-expanded="${!!open}" style="flex:1;background:#FFE3A3">${open ? 'Hide steps' : "Let's cook"}</button>
+      ${slot != null ? `<button class="chunky small-btn" data-swap="${slot}">Something else</button>` : ''}
+    </div>
+    ${slot != null && ui.slots[slot].stack.length > 1 ? `<button class="chunky back-btn" data-back="${slot}" style="margin-top:10px">← Previous idea</button>` : ''}
+  </article>`;
+}
+
+function recipeScreen() {
+  if (!ui.slots) cookRecipes();
+  const cards = ui.slots.map((s, slot) => {
+    if (!s.out) return recipeCard(s.stack[s.stack.length - 1], 's' + slot, slot);
+    const prev = s.stack[s.stack.length - 1];
+    return `<article class="card" style="text-align:center;padding:18px 14px">
+      ${BUN(44)}<p style="margin:8px 0 4px;font-size:15px;font-weight:800">That's every idea for now</p>
+      <p class="sub" style="margin:0 0 12px">The cookbook has nothing else for what you have. The full app would ask Claude to write a new one.</p>
+      <button class="chunky back-btn" data-back="${slot}">← Back to ${esc(prev.name)}</button></article>`;
+  }).join('');
+  const i = ui.info;
+  const notes = [];
+  if (i.message) notes.push(esc(i.message));
+  if (i.short) notes.push(`The cookbook only had ${ui.slots.length ? 'one recipe' : 'no recipes'} for this kitchen. In the full app, Claude writes ${ui.slots.length ? 'the second' : 'them'} here (marked "AI-generated"). This demo doesn't call the AI.`);
+  if (i.stranded.length) notes.push(`${i.stranded.map(esc).join(', ')} ${i.stranded.length > 1 ? 'are' : 'is'} about to go off and no cookbook recipe can use ${i.stranded.length > 1 ? 'them' : 'it'} right now. The full app asks Claude for a recipe built around ${i.stranded.length > 1 ? 'them' : 'it'}.`);
+  return `<div class="screen" style="background:#FBE9DA">
+    <svg class="bg" aria-hidden="true" viewBox="0 0 390 844" preserveAspectRatio="xMidYMin slice"><circle cx="340" cy="60" r="70" fill="#FFDCC2"/><path d="M0 120 Q90 96 200 114 T390 104 V0 H0Z" fill="#F7DCC6"/></svg>
+    <div class="header" style="justify-content:flex-start;align-items:center">${BUN(52)}<div>
+      <div class="sub" style="color:#7a5c4a">From your pantry and fridge</div><h1 style="font-size:26px">Tonight's picks</h1></div></div>
+    <div class="body">
+      ${cards}
+      ${ui.rescue ? recipeCard(ui.rescue, 'r', null, { rescue: true }) : ''}
+      ${notes.map(n => `<p class="note">${n}</p>`).join('')}
+      ${i.oneMore.length ? `<section style="background:#FFF6E6;border:2.5px dashed #c9b29a;border-radius:18px;padding:12px 14px">
+        <h2 style="margin:0 0 6px;font-size:15px;font-weight:800">One more ingredient</h2>
+        ${i.oneMore.map(m => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;font-weight:700">
+          <span class="pill" style="background:#FFE3A3;flex:none">+ ${esc(m.add)}</span><span>${esc(m.name)}</span></div>`).join('')}
+      </section>` : ''}
+    </div>
+    ${nav('recipes')}</div>`;
+}
+
+// ---------- wiring ----------
+function render() {
+  const s = screen();
+  const html = s === 'pantry' ? pantryScreen() : s === 'fridge' ? fridgeScreen() : s === 'recipes' ? recipeScreen()
+    : s === 'check' ? checkScreen() : s === 'reading' ? readingScreen() : homeScreen();
+  document.getElementById('app').innerHTML = html + (ui.toast ? `<div class="toast" role="status">${esc(ui.toast)}</div>` : '');
+  ui.toast = null;
+}
+function go(hash) { if (location.hash === '#' + hash) render(); else location.hash = hash; }
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-open-sheet],[data-close-sheet],[data-pick],[data-row],[data-untype],[data-putaway],[data-open],[data-close],[data-only],[data-expand],[data-swap],[data-back],[data-reset]');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.closeSheet && t.classList.contains('scrim') && e.target !== t) return;  // clicks inside the sheet
+  if (d.openSheet) { ui.sheet = true; render(); document.querySelector('.pick')?.focus(); return; }
+  if (d.closeSheet) { ui.sheet = false; render(); document.querySelector('.scan-hero')?.focus(); return; }
+  if (d.pick) {
+    Object.assign(ui, { sheet: false, receiptId: d.pick, dropped: {}, typed: [], typedUnknown: [] });
+    go('reading');
+    const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1800;
+    setTimeout(() => { if (screen() === 'reading') location.replace('#check'); }, wait);
+    return;
+  }
+  if (d.row) { const i = +d.row; ui.dropped[i] = !ui.dropped[i]; }
+  if (d.untype) ui.typed.splice(+d.untype, 1);
+  if (d.putaway) {
+    const r = D.receipts.find(x => x.id === ui.receiptId), items = keptItems();
+    for (const n of items) store.kitchen[n] = 0;  // bought today (re-buying resets freshness)
+    const newFoods = r.items.filter(it => it.cooking && !it.ingredient).map(it => it.product).concat(ui.typedUnknown);
+    store.sentToTeam = [...new Set(store.sentToTeam.concat(newFoods))];
+    store.justAdded = items; if (!store.scanned.includes(r.id)) store.scanned.push(r.id);
+    save(); ui.slots = null;
+    ui.toast = items.length ? `Put away ${items.length} item${items.length > 1 ? 's' : ''}: ${items.join(', ')}` : 'Nothing new to put away. Cooking from what you have.';
+    go('recipes'); return;
+  }
+  const which = d.open || d.close;
+  if (which) {  // swing the doors in place (re-rendering would skip the animation)
+    const open = !!d.open;
+    ui[which + 'Open'] = open;
+    document.querySelector('.unit').classList.toggle('open', open);
+    document.querySelectorAll('.door').forEach(x => open ? x.setAttribute('tabindex', '-1') : x.removeAttribute('tabindex'));
+    (open ? document.querySelector('.close-btn') : document.querySelector('.door'))?.focus();
+    return;
+  }
+  if (d.expand) ui.expanded[d.expand] = !ui.expanded[d.expand];
+  if (d.swap) swap(+d.swap);
+  if (d.back) back(+d.back);
+  if (d.only) ui[d.only + 'Only'] = !ui[d.only + 'Only'];
+  if (d.reset) { store = fresh(); save(); ui.slots = null; ui.toast = 'Kitchen reset to the starting groceries.'; }
+  const scroller = document.querySelector('.body, .rows'), y = scroller ? scroller.scrollTop : 0;
+  render();
+  const again = document.querySelector('.body, .rows'); if (again) again.scrollTop = y;
+});
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('missedInput'), { found, unknown } = parseWords(input.value);
+  ui.typed = [...new Set(ui.typed.concat(found))];
+  ui.typedUnknown = [...new Set(ui.typedUnknown.concat(unknown))];
+  render(); document.getElementById('missedInput')?.focus();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.sheet) { ui.sheet = false; render(); } });
+window.addEventListener('hashchange', () => {
+  if (screen() !== 'pantry') ui.pantryOpen = false;
+  if (screen() !== 'fridge') ui.fridgeOpen = false;
+  if (screen() !== 'pantry' && screen() !== 'fridge' && store.justAdded.length && screen() !== 'recipes') { store.justAdded = []; save(); }
+  render();
+});
+render();
+</script>
+</body>
+</html>
