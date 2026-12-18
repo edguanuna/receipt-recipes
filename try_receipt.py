@@ -33,7 +33,7 @@ for path in sys.argv[1:]:
               f"{r['approx_per_serving']['protein_g']}g protein)")
         print(f"    uses: {', '.join(r['uses'])}")
     # simulate the "give me a different recipe" button
-    again = pick_recipes(bought, exclude_ids={r["id"] for r in result["recipes"]}, count=1, client=client)
+    again = pick_recipes(bought, shown=result["recipes"], count=1, client=client)
     print(f"\n  'New recipe' button would show: {again['recipes'][0]['name']} ({again['recipes'][0]['source']})")
     for m in result["one_more"]:
         print(f"  One more ingredient: add {m['add']} -> {m['name']}")

@@ -2,7 +2,7 @@
 
 Take a photo of a grocery receipt and get 2 healthy recipes you can make with what you bought, plus a "new recipe" option and "add one more ingredient" ideas.
 
-Phase 1: receipt reading and recipe matching, run from the command line. A phone-friendly web page served from a Mac comes next.
+It runs as a small website on a Mac that you open from your phone on the same Wi-Fi.
 
 ## How it works
 
@@ -18,7 +18,19 @@ python3 -m venv .venv
 ant auth login   # or set ANTHROPIC_API_KEY
 ```
 
-## Try it
+## Run the website
+
+```bash
+.venv/bin/python -m uvicorn server:app --host 0.0.0.0 --port 8000
+```
+
+Then on your phone (same Wi-Fi), open `http://<your Mac's IP>:8000`. Find the IP with `ipconfig getifaddr en0`. If macOS asks whether Python may accept incoming connections, allow it.
+
+The site has no password, so anyone on your Wi-Fi who knows the address can use it (and spend your API credits).
+
+Pages: take or upload a photo → check and fix the grocery list → 2 recipes, each with a "show me a different recipe" button, plus "add one more ingredient" ideas.
+
+## Try it from the command line
 
 ```bash
 .venv/bin/python try_receipt.py samples/*

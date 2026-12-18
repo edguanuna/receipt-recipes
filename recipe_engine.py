@@ -84,18 +84,19 @@ def pick_diverse(candidates: list[dict], shown: list[dict], count: int) -> list[
     return picks
 
 
-def pick_recipes(bought: set[str], exclude_ids: set[str] = frozenset(), count: int = 2,
+def pick_recipes(bought: set[str], shown: list[dict] = (), count: int = 2,
                  client: Optional[anthropic.Anthropic] = None) -> dict:
     """Returns {"recipes": [...], "one_more": [...], "message": str|None}.
-    exclude_ids powers the 'new recipe' button."""
+    shown = recipes the user already saw (database or AI). They're never repeated, and new
+    picks are chosen to differ from them; this powers the 'new recipe' button."""
     if not bought:
         return {"recipes": [], "one_more": [],
                 "message": "We didn't find any cooking ingredients on this receipt (it looks like snacks, "
                            "drinks or household items). Try another receipt, or add items by hand."}
+    shown = list(shown)
+    exclude_ids = {r["id"] for r in shown}
     ranked = match(bought)
     makeable = [s for s in ranked if not s["missing"] and s["recipe"]["id"] not in exclude_ids]
-    # Recipes the user already saw (for the "new recipe" button) also count as "to differ from".
-    shown = [RECIPE_BY_ID[i] for i in exclude_ids if i in RECIPE_BY_ID]
 
     picks = pick_diverse(makeable, shown, count)
     results = [{**s["recipe"], "uses": s["uses"], "source": "database",

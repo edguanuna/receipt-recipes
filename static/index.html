@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Receipt Recipes</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #fff; --ink: #1f2421; --muted: #6b716d; --line: #e4e2da;
+    --accent: #2f7d4f; --accent-ink: #fff; --warn: #b26b00; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 26px; margin: 8px 0 4px; }
+  h2 { font-size: 20px; margin: 0 0 4px; }
+  h3 { font-size: 15px; margin: 18px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  .hidden { display: none !important; }
+  .btn { display: block; width: 100%; padding: 15px; border: 0; border-radius: var(--radius);
+         background: var(--accent); color: var(--accent-ink); font-size: 17px; font-weight: 600;
+         text-align: center; cursor: pointer; }
+  .btn:disabled { opacity: .45; }
+  .btn.secondary { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+  .btn.small { display: inline-block; width: auto; padding: 9px 14px; font-size: 15px; }
+  .link { background: none; border: 0; color: var(--accent); font-size: 15px; padding: 8px 0; cursor: pointer; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .banner { background: #fff7e8; border: 1px solid #f0d9a8; border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px; }
+  .error { background: #fdecec; border-color: #f2b8b8; }
+  .preview { width: 100%; max-height: 260px; object-fit: contain; border-radius: var(--radius); background: #eee; margin-bottom: 14px; }
+  .spinner { width: 34px; height: 34px; border: 4px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 0.9s linear infinite; margin: 10px auto; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .center { text-align: center; color: var(--muted); }
+
+  /* Confirm list */
+  .item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item input[type=checkbox] { width: 22px; height: 22px; margin-top: 8px; accent-color: var(--accent); flex: none; }
+  .item .body { flex: 1; min-width: 0; }
+  .item select, .add select { width: 100%; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .item .raw { font-size: 13px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+  .item.off .body { opacity: .5; }
+  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef3ef; color: var(--accent); margin-right: 4px; }
+  .tag.warn { background: #fff1db; color: var(--warn); }
+  .add { display: flex; gap: 8px; margin-top: 10px; }
+  .add select { flex: 1; }
+  details { margin-top: 8px; color: var(--muted); font-size: 14px; }
+  .sticky { position: sticky; bottom: 0; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
+
+  /* Recipe cards */
+  .meta { margin: 6px 0 10px; }
+  .uses { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  .recipe ol, .recipe ul { padding-left: 20px; margin: 6px 0; }
+  .recipe li { margin-bottom: 4px; }
+  .recipe .actions { margin-top: 12px; }
+  .onemore li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- 1. Upload -->
+  <section id="screen-upload">
+    <h1>Receipt → Recipes</h1>
+    <p class="sub">Snap your grocery receipt and get 2 healthy recipes you can make with what you bought.</p>
+    <img id="preview" class="preview hidden" alt="Your receipt">
+    <div id="upload-error" class="banner error hidden"></div>
+    <div id="reading" class="hidden">
+      <div class="spinner"></div>
+      <p class="center">Reading your receipt… usually about 10 seconds.</p>
+    </div>
+    <label id="pick" class="btn" for="photo">Take or choose a photo</label>
+    <input id="photo" type="file" accept="image/*" capture="environment" class="hidden">
+  </section>
+
+  <!-- 2. Confirm ingredients -->
+  <section id="screen-confirm" class="hidden">
+    <h2>Check your groceries</h2>
+    <p class="sub" id="store"></p>
+    <div id="notes" class="banner hidden"></div>
+
+    <div class="card">
+      <div id="items"></div>
+      <div class="add">
+        <select id="add-select"><option value="">+ Add something we missed…</option></select>
+        <button class="btn small" id="add-btn">Add</button>
+      </div>
+      <details>
+        <summary>We assume you already have these basics</summary>
+        <p id="pantry"></p>
+      </details>
+    </div>
+
+    <div class="sticky">
+      <button class="btn" id="find-btn">Find recipes</button>
+      <button class="link" id="retake-btn">← Use a different photo</button>
+    </div>
+  </section>
+
+  <!-- 3. Recipes -->
+  <section id="screen-recipes" class="hidden">
+    <h2>Your recipes</h2>
+    <p class="sub">Made with what you bought, plus basics you already have.</p>
+    <div id="recipes-loading" class="hidden"><div class="spinner"></div><p class="center">Picking recipes…</p></div>
+    <div id="recipes-message" class="banner hidden"></div>
+    <div id="recipes-error" class="banner error hidden"></div>
+    <div id="recipes"></div>
+    <div id="onemore" class="card hidden">
+      <h3 style="margin-top:0">Add one more ingredient</h3>
+      <ul class="onemore" id="onemore-list"></ul>
+    </div>
+    <button class="link" id="edit-btn">← Edit groceries</button><br>
+    <button class="link" id="restart-btn">Start over with a new receipt</button>
+  </section>
+
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STYLE_NAMES = {mediterranean: "Mediterranean", asian: "Asian", latin: "Latin", italian: "Italian",
+                     american: "American", indian: "Indian", sweet: "Sweet"};
+
+const state = { vocab: [], items: [], shown: [], current: [] };
+
+function show(screen) {
+  for (const s of ["upload", "confirm", "recipes"]) $("screen-" + s).classList.toggle("hidden", s !== screen);
+  window.scrollTo(0, 0);
+}
+
+async function api(path, options) {
+  const res = await fetch(path, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || "Something went wrong. Please try again.");
+  return body;
+}
+
+// ---------- 1. Upload ----------
+fetch("/api/vocab").then(r => r.json()).then(v => {
+  state.vocab = v.ingredients;
+  $("pantry").textContent = v.pantry.join(", ");
+  $("add-select").insertAdjacentHTML("beforeend", v.ingredients.map(i => `<option>${esc(i)}</option>`).join(""));
+});
+
+$("photo").addEventListener("change", async () => {
+  const file = $("photo").files[0];
+  if (!file) return;
+  $("preview").src = URL.createObjectURL(file);
+  $("preview").classList.remove("hidden");
+  $("upload-error").classList.add("hidden");
+  $("reading").classList.remove("hidden");
+  $("pick").classList.add("hidden");
+  try {
+    const form = new FormData();
+    form.append("photo", file);
+    const receipt = await api("/api/read", { method: "POST", body: form });
+    startConfirm(receipt);
+  } catch (e) {
+    $("upload-error").textContent = e.message;
+    $("upload-error").classList.remove("hidden");
+  } finally {
+    $("reading").classList.add("hidden");
+    $("pick").classList.remove("hidden");
+    $("pick").textContent = "Try another photo";
+    $("photo").value = "";
+  }
+});
+
+// ---------- 2. Confirm ----------
+function startConfirm(receipt) {
+  state.items = receipt.items.map(it => ({ ...it, use: !!it.ingredient }));
+  $("store").textContent = receipt.store ? `From ${receipt.store}` : "";
+  $("notes").textContent = receipt.notes || "";
+  $("notes").classList.toggle("hidden", !receipt.notes);
+  renderItems();
+  show("confirm");
+}
+
+function optionList(selected) {
+  return `<option value="">Not a cooking ingredient</option>` +
+    state.vocab.map(i => `<option${i === selected ? " selected" : ""}>${esc(i)}</option>`).join("");
+}
+
+function renderItems() {
+  // Cooking ingredients first, everything else after.
+  const order = state.items.map((it, i) => i).sort((a, b) => (state.items[b].use) - (state.items[a].use));
+  $("items").innerHTML = order.map(i => {
+    const it = state.items[i];
+    const flag = it.confidence === "low" ? `<span class="tag warn">check this</span>` : "";
+    const raw = it.raw_text ? `${esc(it.raw_text)} · ${esc(it.product)}` : "Added by you";
+    return `<div class="item ${it.use ? "" : "off"}">
+      <input type="checkbox" data-i="${i}" ${it.use ? "checked" : ""} aria-label="Use this item">
+      <div class="body">
+        <select data-i="${i}">${optionList(it.ingredient)}</select>
+        <div class="raw">${flag}${raw}${it.quantity ? " · " + esc(it.quantity) : ""}</div>
+      </div></div>`;
+  }).join("") || `<p class="center">No items found. Add what you bought below.</p>`;
+  updateFindButton();
+}
+
+$("items").addEventListener("change", (e) => {
+  const it = state.items[e.target.dataset.i];
+  if (!it) return;
+  if (e.target.type === "checkbox") it.use = e.target.checked && !!it.ingredient;
+  if (e.target.tagName === "SELECT") { it.ingredient = e.target.value || null; it.use = !!it.ingredient; }
+  renderItems();
+});
+
+$("add-btn").addEventListener("click", () => {
+  const v = $("add-select").value;
+  if (!v) return;
+  state.items.push({ raw_text: "", product: "", ingredient: v, quantity: null, confidence: "high", use: true });
+  $("add-select").value = "";
+  renderItems();
+});
+
+function chosenIngredients() {
+  return [...new Set(state.items.filter(it => it.use && it.ingredient).map(it => it.ingredient))];
+}
+
+function updateFindButton() {
+  const n = chosenIngredients().length;
+  $("find-btn").disabled = n === 0;
+  $("find-btn").textContent = n ? `Find recipes (${n} ingredient${n > 1 ? "s" : ""})` : "Pick at least one ingredient";
+}
+
+$("retake-btn").addEventListener("click", () => show("upload"));
+
+// ---------- 3. Recipes ----------
+$("find-btn").addEventListener("click", async () => {
+  state.shown = [];
+  state.current = [];
+  $("recipes").innerHTML = "";
+  $("onemore").classList.add("hidden");
+  $("recipes-message").classList.add("hidden");
+  $("recipes-error").classList.add("hidden");
+  $("recipes-loading").classList.remove("hidden");
+  show("recipes");
+  try {
+    const res = await api("/api/recipes", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ingredients: chosenIngredients(), count: 2 }),
+    });
+    state.current = res.recipes;
+    state.shown.push(...res.recipes);
+    renderRecipes();
+    if (res.message) { $("recipes-message").textContent = res.message; $("recipes-message").classList.remove("hidden"); }
+    $("onemore-list").innerHTML = res.one_more.map(m =>
+      `<li><b>+ ${esc(m.add)}</b> → ${esc(m.name)}</li>`).join("");
+    $("onemore").classList.toggle("hidden", !res.one_more.length);
+  } catch (e) {
+    $("recipes-error").textContent = e.message;
+    $("recipes-error").classList.remove("hidden");
+  } finally {
+    $("recipes-loading").classList.add("hidden");
+  }
+});
+
+function recipeCard(r, slot) {
+  const n = r.approx_per_serving || {};
+  const style = STYLE_NAMES[r.style] ? `<span class="tag">${STYLE_NAMES[r.style]}</span>` : "";
+  const ai = r.source === "ai" ? `<span class="tag warn">AI-written</span>` : "";
+  const ingredients = (r.ingredients || []).map(i =>
+    `<li>${esc(i.amount)} ${esc(i.item.replaceAll("|", " or "))}${i.optional ? " <i>(optional)</i>" : ""}</li>`).join("");
+  return `<div class="card recipe">
+    <h2>${esc(r.name)}</h2>
+    <div class="meta">${style}<span class="tag">${esc(r.minutes)} min</span>` +
+    `<span class="tag">~${esc(n.calories)} cal</span><span class="tag">${esc(n.protein_g)}g protein</span>${ai}</div>
+    <div class="uses">Uses your: ${esc((r.uses || []).join(", "))}</div>
+    <details><summary>Ingredients & steps</summary>
+      <ul>${ingredients}</ul>
+      ${r.pantry && r.pantry.length ? `<p>From your pantry: ${esc(r.pantry.join(", "))}</p>` : ""}
+      <ol>${(r.steps || []).map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+    </details>
+    <div class="actions"><button class="btn secondary small" data-slot="${slot}">Show me a different recipe</button></div>
+  </div>`;
+}
+
+function renderRecipes() {
+  $("recipes").innerHTML = state.current.map(recipeCard).join("");
+}
+
+$("recipes").addEventListener("click", async (e) => {
+  const slot = e.target.dataset.slot;
+  if (slot === undefined) return;
+  e.target.disabled = true;
+  e.target.textContent = "Finding another…";
+  try {
+    const res = await api("/api/recipes", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ingredients: chosenIngredients(), shown: state.shown, count: 1 }),
+    });
+    if (!res.recipes.length) throw new Error("No more ideas for these groceries.");
+    state.current[slot] = res.recipes[0];
+    state.shown.push(res.recipes[0]);
+    renderRecipes();
+  } catch (err) {
+    e.target.disabled = false;
+    e.target.textContent = err.message;
+  }
+});
+
+$("edit-btn").addEventListener("click", () => show("confirm"));
+$("restart-btn").addEventListener("click", () => { $("preview").classList.add("hidden"); $("pick").textContent = "Take or choose a photo"; show("upload"); });
+</script>
+</body>
+</html>
