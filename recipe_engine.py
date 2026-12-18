@@ -5,16 +5,18 @@ does Claude write a recipe, and that recipe is labeled as AI-generated.
 """
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import anthropic
 from pydantic import BaseModel
 
 from pantry import EQUIPMENT, PANTRY
 from receipt_reader import GENERATION_MODEL
+from similarity import similarity
 
 HERE = Path(__file__).parent
 RECIPES = json.loads((HERE / "recipes.json").read_text())
+RECIPE_BY_ID = {r["id"]: r for r in RECIPES}
 
 
 def _options(item: str) -> list[str]:
@@ -46,6 +48,34 @@ def match(bought: set[str], pantry: Optional[set[str]] = None) -> list[dict]:
     return sorted(scored, key=lambda s: (len(s["missing"]), -s["score"]))
 
 
+# How to trade quality against difference when choosing recipes after the first.
+# 1.0 = only "uses the most of your groceries"; 0.0 = only "most different from what's shown".
+QUALITY_VS_DIFFERENCE = 0.5
+
+
+def pick_diverse(candidates: list[dict], shown: list[dict], count: int) -> list[dict]:
+    """Greedy pick: each next recipe maximizes  quality - similarity to anything already chosen or shown.
+    (Known as maximal marginal relevance.) The first pick, with nothing to compare to, is simply the best."""
+    if not candidates:
+        return []
+    top = max(s["score"] for s in candidates)
+    pool, picks = list(candidates), []
+    while pool and len(picks) < count:
+        earlier = shown + [p["recipe"] for p in picks]
+
+        def closest(s):
+            return max((similarity(s["recipe"], e) for e in earlier), default=0.0)
+
+        def value(s):
+            quality = s["score"] / top
+            return QUALITY_VS_DIFFERENCE * quality - (1 - QUALITY_VS_DIFFERENCE) * closest(s)
+
+        best = max(pool, key=value)
+        pool.remove(best)
+        picks.append({**best, "similarity_to_earlier": round(closest(best), 2) if earlier else None})
+    return picks
+
+
 def pick_recipes(bought: set[str], exclude_ids: set[str] = frozenset(), count: int = 2,
                  client: Optional[anthropic.Anthropic] = None) -> dict:
     """Returns {"recipes": [...], "one_more": [...], "message": str|None}.
@@ -56,22 +86,17 @@ def pick_recipes(bought: set[str], exclude_ids: set[str] = frozenset(), count: i
                            "drinks or household items). Try another receipt, or add items by hand."}
     ranked = match(bought)
     makeable = [s for s in ranked if not s["missing"] and s["recipe"]["id"] not in exclude_ids]
+    # Recipes the user already saw (for the "new recipe" button) also count as "to differ from".
+    shown = [RECIPE_BY_ID[i] for i in exclude_ids if i in RECIPE_BY_ID]
 
-    picks = []
-    for s in makeable:
-        # Variety: don't show two recipes that use exactly the same groceries.
-        if any(set(s["uses"]) == set(p["uses"]) for p in picks):
-            continue
-        picks.append(s)
-        if len(picks) == count:
-            break
-    if len(picks) < count:  # second pass without the variety rule
-        picks += [s for s in makeable if s not in picks][: count - len(picks)]
-
-    results = [{**s["recipe"], "uses": s["uses"], "source": "database"} for s in picks]
+    picks = pick_diverse(makeable, shown, count)
+    results = [{**s["recipe"], "uses": s["uses"], "source": "database",
+                "similarity_to_earlier": s["similarity_to_earlier"]} for s in picks]
     while len(results) < count and bought:
-        avoid = [r["name"] for r in results] + sorted(exclude_ids)
-        results.append(generate_recipe(bought, avoid, client))
+        earlier = shown + results
+        avoid = [r["name"] for r in earlier]
+        avoid_styles = sorted({r["style"] for r in earlier if r.get("style")})
+        results.append(generate_recipe(bought, avoid, avoid_styles, client))
 
     one_more = [
         {"id": s["recipe"]["id"], "name": s["recipe"]["name"], "add": s["missing"][0], "uses": s["uses"]}
@@ -106,9 +131,14 @@ class GeneratedRecipe(BaseModel):
     steps: list[str]
     approx_per_serving: Nutrition
     tags: list[str]
+    style: Literal["mediterranean", "asian", "latin", "italian", "american", "indian", "sweet"]
+    protein: Literal["poultry", "seafood", "red_meat", "eggs", "plant", "dairy"]
 
 
-def generate_recipe(bought: set[str], avoid: list[str], client: Optional[anthropic.Anthropic] = None) -> dict:
+def generate_recipe(bought: set[str], avoid: list[str], avoid_styles: list[str] = (),
+                    client: Optional[anthropic.Anthropic] = None) -> dict:
+    style_rule = (f"\n- Use a different cooking style from: {', '.join(avoid_styles)}. "
+                  "Pick a style that genuinely suits these groceries." if avoid_styles else "")
     client = client or anthropic.Anthropic()
     prompt = f"""Write one healthy recipe for a home cook.
 
@@ -123,7 +153,8 @@ Rules:
 - Prefer a familiar, simple dish with a plain name over something novel.
 - Healthy: a reasonable portion, protein or fiber where possible, little added sugar, bake/air-fry/sauté/steam rather than deep-fry.
 - If the groceries are thin (e.g. mostly snacks), a simple healthy breakfast or snack is fine.
-- Make it clearly different from the dishes listed under "Don't repeat".
+- Make it clearly different from the dishes listed under "Don't repeat".{style_rule}
+- "style" is the dish's cooking style; "protein" is its main protein source ("plant" for beans, tofu, nuts or no real protein).
 - "ingredients" lists only items from the groceries, with "item" spelled exactly as in the groceries list (put details like "chopped" in "amount"); staples go in "pantry".
 - Nutrition is a rough per-serving estimate."""
     response = client.beta.messages.parse(
