@@ -35,10 +35,17 @@ def ingredient_vocabulary() -> list[str]:
     return sorted(names)
 
 
+# The receipt reader may only answer with one of these names (or null). Structured outputs
+# turn this into an enum in the response schema, so "brown eggs" or "Eggs" can't come back:
+# the model has to pick "eggs". Built from recipes.json, so new recipes extend it automatically.
+Ingredient = Literal[tuple(ingredient_vocabulary())]
+
+
 class ReceiptItem(BaseModel):
     raw_text: str                 # exactly as printed, e.g. "BNLS SKNLS CHKN BRST"
     product: str                  # plain-English guess, e.g. "boneless skinless chicken breast"
-    ingredient: Optional[str]     # canonical ingredient from the list, or null
+    ingredient: Optional[Ingredient]  # canonical ingredient from the list, or null
+    cooking: bool                 # something you'd cook with, whether or not it's on the list
     category: Literal["produce", "meat_seafood", "dairy_eggs", "grains_bread", "pantry_canned",
                       "frozen", "snack_prepared", "beverage", "non_food", "other"]
     quantity: Optional[str]       # e.g. "2.21 lb", "2", null if not printed
@@ -56,7 +63,8 @@ SYSTEM = """You read photos of grocery store receipts and turn them into a clean
 For every purchased line item:
 - raw_text: the item text as printed (abbreviations kept). Skip barcodes/UPC numbers, prices, tax, totals, payment, coupons-only lines and store info.
 - product: your best plain-English reading of the abbreviation, using the store's naming habits (e.g. Walmart "GV" = Great Value, Tesco "L/GRAIN RICE" = long grain rice). Numbers printed next to items may be UPCs or produce PLU codes (e.g. 4011 = bananas); use them as hints.
-- ingredient: if the item is something you'd cook with, map it to the single best match from ALLOWED INGREDIENTS (exact spelling). Use null for snacks and prepared foods eaten as-is (chips, candy, cookies, protein bars, juice, soda, doughnuts), for non-food, and for anything with no reasonable match. Map generously within a type: any rice -> "rice", rolls/buns/loaves -> "bread", cashews/almonds/walnuts/peanuts -> "nuts", cherry/roma tomatoes -> "tomatoes", diced/crushed tomatoes or tomato sauce -> "canned tomatoes", strawberries/blueberries -> "berries", any cheddar -> "cheddar cheese".
+- cooking: true if it's a food you'd cook or make a meal with (meat, fish, produce, dairy, eggs, grains, beans, sauces, spices). False for snacks and prepared foods eaten as-is (chips, candy, cookies, protein bars, juice, soda, doughnuts) and for non-food.
+- ingredient: if cooking is true, the single best match from ALLOWED INGREDIENTS. Ignore brand, size, color and labels like organic, cage-free, low-fat or family pack: brown/large/organic eggs -> "eggs", 2% or whole milk -> "milk". Map generously within a type: any rice -> "rice", rolls/buns/loaves -> "bread", cashews/almonds/walnuts/peanuts -> "nuts", cherry/roma tomatoes -> "tomatoes", diced/crushed tomatoes or tomato sauce -> "canned tomatoes", strawberries/blueberries -> "berries", any cheddar -> "cheddar cheese". Use null when cooking is false, or when it's a cooking food with no reasonable match (e.g. asparagus, pork tenderloin, tahini): don't force a different food into the list.
 - quantity: weight or count if printed, else null.
 - confidence: how sure you are about what the product is.
 

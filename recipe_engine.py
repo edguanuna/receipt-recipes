@@ -1,14 +1,15 @@
-"""Pick 2 recipes for what the user bought, plus 'one more ingredient' ideas.
+"""Pick 2 recipes for what the user has, plus 'one more ingredient' ideas.
 
 Recipes come from recipes.json first. Only if the database can't fill both slots
 does Claude write a recipe, and that recipe is labeled as AI-generated.
 """
 import json
+import re
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal, Optional, Sequence
 
 import anthropic
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from pantry import EQUIPMENT, PANTRY
 from receipt_reader import GENERATION_MODEL
@@ -23,7 +24,12 @@ def _options(item: str) -> list[str]:
     return item.split("|")
 
 
-def score_recipe(recipe: dict, bought: set[str], pantry: set[str]) -> dict:
+# Extra points for each "use soon" pantry item a recipe uses (a normal item is worth 10),
+# so food that is about to go off gets cooked first.
+USE_SOON_BONUS = 15
+
+
+def score_recipe(recipe: dict, bought: set[str], pantry: set[str], use_soon: set[str] = frozenset()) -> dict:
     have = bought | pantry
     missing, used = [], set()
     for ing in recipe["ingredients"]:
@@ -32,18 +38,21 @@ def score_recipe(recipe: dict, bought: set[str], pantry: set[str]) -> dict:
         if not ing.get("optional") and not any(o in have for o in _options(ing["item"])):
             missing.append(ing["item"].replace("|", " or "))
     p = recipe["approx_per_serving"]
+    soon = used & use_soon
     return {
         "recipe": recipe,
         "missing": missing,
         "uses": sorted(used),
-        # More of your groceries used = better; small bonus for protein density.
-        "score": len(used) * 10 + p["protein_g"] / max(p["calories"], 1) * 20,
+        "uses_soon": sorted(soon),
+        # More of your groceries used = better; food about to go off counts extra;
+        # small bonus for protein density.
+        "score": len(used) * 10 + len(soon) * USE_SOON_BONUS + p["protein_g"] / max(p["calories"], 1) * 20,
     }
 
 
-def match(bought: set[str], pantry: Optional[set[str]] = None) -> list[dict]:
+def match(bought: set[str], pantry: Optional[set[str]] = None, use_soon: set[str] = frozenset()) -> list[dict]:
     pantry = pantry or set(PANTRY)
-    scored = [score_recipe(r, bought, pantry) for r in RECIPES]
+    scored = [score_recipe(r, bought, pantry, use_soon) for r in RECIPES]
     scored = [s for s in scored if s["uses"]]  # must use at least one thing you bought
     return sorted(scored, key=lambda s: (len(s["missing"]), -s["score"]))
 
@@ -84,34 +93,52 @@ def pick_diverse(candidates: list[dict], shown: list[dict], count: int) -> list[
     return picks
 
 
-def pick_recipes(bought: set[str], exclude_ids: set[str] = frozenset(), count: int = 2,
+def pick_recipes(bought: set[str], shown: Sequence[dict] = (), count: int = 2,
+                 use_soon: set[str] = frozenset(),
                  client: Optional[anthropic.Anthropic] = None) -> dict:
     """Returns {"recipes": [...], "one_more": [...], "message": str|None}.
-    exclude_ids powers the 'new recipe' button."""
+
+    bought: the ingredients the user has (a receipt, or their whole saved pantry).
+    shown: recipes already shown to the user, database or AI-generated. Powers the
+        'new recipe' button: these are never picked again, and new picks are steered away from them.
+    use_soon: ingredients about to go off; recipes that use them rank higher."""
     if not bought:
         return {"recipes": [], "one_more": [],
                 "message": "We didn't find any cooking ingredients on this receipt (it looks like snacks, "
                            "drinks or household items). Try another receipt, or add items by hand."}
-    ranked = match(bought)
+    shown = list(shown)
+    exclude_ids = {r["id"] for r in shown}
+    ranked = match(bought, use_soon=use_soon)
     makeable = [s for s in ranked if not s["missing"] and s["recipe"]["id"] not in exclude_ids]
-    # Recipes the user already saw (for the "new recipe" button) also count as "to differ from".
-    shown = [RECIPE_BY_ID[i] for i in exclude_ids if i in RECIPE_BY_ID]
 
     picks = pick_diverse(makeable, shown, count)
-    results = [{**s["recipe"], "uses": s["uses"], "source": "database",
+    results = [{**s["recipe"], "uses": s["uses"], "uses_soon": s["uses_soon"], "source": "database",
                 "similarity_to_earlier": s["similarity_to_earlier"]} for s in picks]
-    while len(results) < count and bought:
+    ai_failed = False
+    while len(results) < count:
+        # Everything already on screen or shown before (AI recipes included) is "don't repeat".
         earlier = shown + results
         avoid = [r["name"] for r in earlier]
         avoid_styles = sorted({r["style"] for r in earlier if r.get("style")})
-        results.append(generate_recipe(bought, avoid, avoid_styles, client))
+        try:
+            ai = generate_recipe(bought, avoid, avoid_styles, client, use_soon=use_soon)
+        except RecipeGenerationError:
+            ai_failed = True  # a second try would most likely fail the same way
+            break
+        ai["uses_soon"] = sorted(set(ai["uses"]) & use_soon)
+        results.append(ai)
 
     one_more = [
         {"id": s["recipe"]["id"], "name": s["recipe"]["name"], "add": s["missing"][0], "uses": s["uses"]}
         for s in ranked if len(s["missing"]) == 1 and s["recipe"]["id"] not in exclude_ids
     ][:3]
     message = None
-    if not picks:
+    if ai_failed and not results:
+        message = ("We couldn't come up with a recipe right now. Please try again in a minute, "
+                   "or check the 'one more ingredient' ideas.")
+    elif ai_failed:
+        message = "We could only find one recipe right now. Tap 'new recipe' in a minute for another."
+    elif not picks:
         message = ("Not much on this receipt to cook a full meal with, so these are simple ideas. "
                    "Check the 'one more ingredient' suggestions for a bigger meal.")
     return {"recipes": results, "one_more": one_more, "message": message}
@@ -143,10 +170,21 @@ class GeneratedRecipe(BaseModel):
     protein: Literal["poultry", "seafood", "red_meat", "eggs", "plant", "dairy"]
 
 
+class RecipeGenerationError(RuntimeError):
+    """The AI fallback could not produce a recipe (API error, refusal, or unusable output)."""
+
+
+def _slug(name: str) -> str:
+    return "ai-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:50]
+
+
 def generate_recipe(bought: set[str], avoid: list[str], avoid_styles: list[str] = (),
-                    client: Optional[anthropic.Anthropic] = None) -> dict:
+                    client: Optional[anthropic.Anthropic] = None, use_soon: set[str] = frozenset()) -> dict:
+    """Raises RecipeGenerationError if no recipe could be written."""
     style_rule = (f"\n- Use a different cooking style from: {', '.join(avoid_styles)}. "
                   "Pick a style that genuinely suits these groceries." if avoid_styles else "")
+    soon_rule = (f"\n- These are about to go off, so use one or more of them if they fit the dish: "
+                 f"{', '.join(sorted(use_soon))}." if use_soon else "")
     client = client or anthropic.Anthropic()
     prompt = f"""Write one healthy recipe for a home cook.
 
@@ -164,18 +202,24 @@ Rules:
 - Make it clearly different from the dishes listed under "Don't repeat".{style_rule}
 - "style" is the dish's cooking style; "protein" is its main protein source ("plant" for beans, tofu, nuts or no real protein).
 - "ingredients" lists only items from the groceries, with "item" spelled exactly as in the groceries list (put details like "chopped" in "amount"); staples go in "pantry".
-- Nutrition is a rough per-serving estimate."""
-    response = client.beta.messages.parse(
-        model=GENERATION_MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        output_config={"effort": "low"},
-        messages=[{"role": "user", "content": prompt}],
-        output_format=GeneratedRecipe,
-    )
-    if response.stop_reason == "refusal" or response.parsed_output is None:
-        raise RuntimeError("Could not generate a recipe.")
+- Nutrition is a rough per-serving estimate.{soon_rule}"""
+    try:
+        # The SDK already retries rate limits, overloads and dropped connections (2 retries by default).
+        response = client.beta.messages.parse(
+            model=GENERATION_MODEL,
+            max_tokens=16000,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_config={"effort": "low"},
+            messages=[{"role": "user", "content": prompt}],
+            output_format=GeneratedRecipe,
+        )
+    except (anthropic.APIError, ValidationError) as e:
+        raise RecipeGenerationError(f"Recipe request failed: {e}") from e
+    if response.stop_reason == "refusal":
+        raise RecipeGenerationError("The model declined to write this recipe.")
+    if response.parsed_output is None:
+        raise RecipeGenerationError(f"No usable recipe in the response (stop reason: {response.stop_reason}).")
     r = response.parsed_output.model_dump()
-    slug = "ai-" + "-".join(r["name"].lower().split())[:50]
-    return {**r, "id": slug, "uses": sorted(i["item"] for i in r["ingredients"]), "source": "ai"}
+    uses = sorted({i["item"] for i in r["ingredients"]} & set(bought))
+    return {**r, "id": _slug(r["name"]), "uses": uses, "uses_soon": [], "source": "ai"}
